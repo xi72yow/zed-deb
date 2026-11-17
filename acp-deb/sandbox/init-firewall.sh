@@ -61,6 +61,10 @@ ALLOWED_DOMAINS=(
     "production.cloudfront.docker.com"
     "quay.io"
     "ghcr.io"
+    # opencode: token from gitlab, blobs redirect to s3
+    "registry.opencode.de"
+    "gitlab.opencode.de"
+    "s3b.wx-one.com"
     # oauth
     "www.google.com"
     "www.googleapis.com"
