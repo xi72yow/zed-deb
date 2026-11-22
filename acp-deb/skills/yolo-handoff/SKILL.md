@@ -90,7 +90,8 @@ Branch: <branch>, abgezweigt von <Basis> bei <Commit>
 - Nach zwei bis drei erfolglosen Versuchen abbrechen, nicht weiterschleifen.
 - Fehlt ein Werkzeug oder eine Domain, abbrechen und melden.
 - `.claude` und `.mcp.json` sind read-only. Sind dort Änderungen nötig, abbrechen und melden.
-- Keine inneren Container laufen lassen, Verify nutzt denselben Image-Store.
+- Innere Container für Build und Tests sind erlaubt. Vor `REPORT.md` alle eigenen Container
+  beenden, Verify nutzt denselben Image-Store.
 - Zum Schluss `REPORT.md` schreiben: Status `FERTIG` oder `ABGEBROCHEN`, Commits, Testbefehl mit
   Ergebnis, Abweichungen, offene Punkte.
 
