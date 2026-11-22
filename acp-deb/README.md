@@ -97,7 +97,7 @@ zed-acp-sandbox login     # creates a long-lived token with the pinned claude, c
 ### What the sandbox does
 
 - **Project:** Zed starts the agent in the first folder of the window, which is mounted under its host path. Further folders of the same window are not mounted, so the sandbox expects one folder per window.
-- **Network:** In `strict` mode a dnsmasq inside the container resolves only allowlisted domains and adds their addresses to the firewall on the fly. This keeps CDNs with rotating addresses working and refuses DNS for every other name. Only dnsmasq may send DNS to the outside. The default list covers Anthropic, GitHub, npm, crates.io, Debian and the registries Docker Hub, Quay, GHCR and openCoDE; for openCoDE this includes `gitlab.opencode.de` for the pull token and `s3b.wx-one.com`, to which blob downloads redirect.
+- **Network:** In `strict` mode a dnsmasq inside the container resolves only allowlisted domains and adds their addresses to the firewall on the fly. This keeps CDNs with rotating addresses working and refuses DNS for every other name. Only dnsmasq may send DNS to the outside. The default list covers Anthropic, GitHub, npm, crates.io, `static.rust-lang.org` (rustup components such as clippy and rustfmt), Debian and the registries Docker Hub, Quay, GHCR and openCoDE; for openCoDE this includes `gitlab.opencode.de` for the pull token and `s3b.wx-one.com`, to which blob downloads redirect.
 - **Podman inside:** Projects build and test through their own `Containerfile`. Inner containers share the network of the sandbox, so the firewall applies to them as well. Each project has its own image store (volume `zed-acp-sandbox-<hash of the path>`), so concurrent sandboxes do not share runtime state and one project cannot plant images for another. Base images are therefore pulled once per project.
 - **Git:** `.git` is writable, so yolo can commit. `.git/hooks` and `.git/config`, including those of submodules, are mounted read-only, since they would run on the host with the next git call there. A git wrapper rejects `push`, `prune`, `reflog expire` and `gc --prune=now`. This is a hurdle against mistakes, not a boundary.
 - **Agent config of the project:** In `yolo`, `.claude` and an existing `.mcp.json` of the project are mounted read-only, since `zed-acp-pin` loads them on the host. A missing `.claude` is created empty. A new `.mcp.json` can still be written, project MCP servers ask for approval before they start.
@@ -112,12 +112,19 @@ Network settings are read from `~/.config/zed-acp-sandbox/settings.json`, never 
 {
   "domains": ["registry.gitlab.com"],
   "projects": {
-    "/home/user/project": { "network": "lax", "domains": ["example.org"], "kvm": true }
+    "/home/user/project": {
+      "network": "lax",
+      "domains": ["example.org"],
+      "kvm": true,
+      "mounts": ["/home/user/project-assets"]
+    }
   }
 }
 ```
 
 `kvm` passes `/dev/kvm` into the sandbox, for projects that start VMs.
+
+`mounts` adds host directories read-only under their own path, for example licensed assets kept outside the repository. Missing paths are skipped with a note, `/`, `$HOME` and the config directories (`.claude`, `.config`, `.local`, `.ssh`, `.gnupg`) are refused.
 
 ### Permission window
 

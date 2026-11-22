@@ -53,6 +53,8 @@ ALLOWED_DOMAINS=(
     # package registries
     "registry.npmjs.org"
     "crates.io"
+    # rustup components (clippy, rustfmt) for rust project images
+    "static.rust-lang.org"
     "deb.debian.org"
     "security.debian.org"
     # container registries for the inner podman

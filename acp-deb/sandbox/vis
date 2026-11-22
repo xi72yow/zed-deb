@@ -1,0 +1,3 @@
+#!/bin/sh
+# the host vis opens a terminal window, in the sandbox the command simply runs in place
+exec bash -c "$*"

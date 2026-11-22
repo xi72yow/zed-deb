@@ -24,6 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   aggregate \
   util-linux \
   podman \
+  catatonit \
   uidmap \
   passt \
   fuse-overlayfs \
@@ -48,8 +49,9 @@ RUN find / -xdev -type f -perm /6000 ! -path /usr/bin/sudo -exec chmod a-s {} + 
 COPY containers.conf /etc/containers/containers.conf
 COPY CLAUDE.md /etc/claude-code/CLAUDE.md
 COPY git /usr/local/bin/git
+COPY vis /usr/local/bin/vis
 COPY entrypoint.sh init-firewall.sh cleanup-firewall.sh /usr/local/bin/
-RUN chmod 755 /usr/local/bin/git /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh /usr/local/bin/cleanup-firewall.sh && \
+RUN chmod 755 /usr/local/bin/git /usr/local/bin/vis /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh /usr/local/bin/cleanup-firewall.sh && \
     echo "agent ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh, /usr/local/bin/cleanup-firewall.sh" > /etc/sudoers.d/agent-firewall && \
     chmod 0440 /etc/sudoers.d/agent-firewall
 
