@@ -140,6 +140,7 @@ read_settings() {
     | ($p.network // .network // "strict"),
       ((.domains // []) + ($p.domains // []) | join(",")),
       ($p.kvm // false),
+      ($p.gpu // false),
       (($p.mounts // []) | join("\t"))' <<<"$json"
 }
 
@@ -156,6 +157,24 @@ add_extra_mounts() {
     MOUNTS+=(-v "$resolved:$resolved:ro")
     log "read-only mount $resolved"
   done
+}
+
+# render nodes allow compute and offscreen rendering, but neither display nor modesetting, which
+# stay with the primary nodes (card*)
+add_render_nodes() {
+  local -n devices="$1"
+  local node found=0
+  for node in /dev/dri/renderD*; do
+    [ -c "$node" ] || continue
+    devices+=(--device "$node")
+    found=1
+  done
+  if [ "$found" = 1 ]; then
+    devices+=(--group-add keep-groups)
+    log "gpu render nodes passed through"
+  else
+    log "gpu requested, but no render node found under /dev/dri"
+  fi
 }
 
 # hooks and config would run on the host with the next git call there
@@ -222,18 +241,19 @@ overlay_claude_home() {
 }
 
 run_sandbox() {
-  local profile="$1" settings network domains kvm mounts
+  local profile="$1" settings network domains kvm gpu mounts
   shift
   check_project "$profile"
   podman image exists "$IMAGE" || build_image
 
   # one line per value, an empty domain list stays an empty line
   settings=$(read_settings)
-  { read -r network; read -r domains; read -r kvm; IFS=$'\t' read -r -a mounts; } <<<"$settings"
+  { read -r network; read -r domains; read -r kvm; read -r gpu; IFS=$'\t' read -r -a mounts; } <<<"$settings"
   log "$profile in $PROJECT, network $network${domains:+, extra domains $domains}"
 
   local extra=()
   [ "$kvm" = true ] && extra+=(--device /dev/kvm)
+  [ "$gpu" = true ] && add_render_nodes extra
   [ -t 0 ] && extra+=(-t)
   [ -f "$HOME/.gitconfig" ] && extra+=(-v "$HOME/.gitconfig:$SANDBOX_HOME/.gitconfig:ro")
   if [ -n "${ANTHROPIC_API_KEY:-}" ]; then

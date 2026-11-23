@@ -9,6 +9,10 @@ Podman (mit `catatonit`, `podman run --init` funktioniert). `vis` führt den Bef
 direkt aus, ein Terminalfenster gibt es hier nicht. Builds und Tests laufen über das
 `Containerfile` des Projekts mit `podman build` und `podman run`. Fehlt im Projekt ein Containerfile, abbrechen und melden.
 
+Ist für das Projekt `gpu` freigeschaltet, liegen Render-Nodes unter `/dev/dri/renderD*`. Innere
+Container brauchen sie per `--device /dev/dri/renderD128`. Ein Fenster lässt sich damit nicht
+darstellen, auch nicht unter Xvfb. Gerendert wird ohne Fenster in ein Bild.
+
 ## Netzwerk
 
 Im Modus strict sind nur Anthropic, GitHub, npm, crates.io, `static.rust-lang.org`, Debian und die

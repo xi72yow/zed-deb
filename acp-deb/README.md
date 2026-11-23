@@ -116,6 +116,7 @@ Network settings are read from `~/.config/zed-acp-sandbox/settings.json`, never 
       "network": "lax",
       "domains": ["example.org"],
       "kvm": true,
+      "gpu": true,
       "mounts": ["/home/user/project-assets"]
     }
   }
@@ -123,6 +124,8 @@ Network settings are read from `~/.config/zed-acp-sandbox/settings.json`, never 
 ```
 
 `kvm` passes `/dev/kvm` into the sandbox, for projects that start VMs.
+
+`gpu` passes the render nodes `/dev/dri/renderD*` into the sandbox, for projects that render or compute on the GPU, for example headless screenshots of a game. The primary nodes `card*` stay outside, so the sandbox can neither drive a display nor change modes. Access works through the seat ACL of the logged-in user, `keep-groups` additionally keeps the `render` group. An inner container needs `--device /dev/dri/renderD128` itself. Windows cannot be shown this way: Xvfb has no DRI3, so Vulkan finds no present mode there, and the project has to render into an image instead.
 
 `mounts` adds host directories read-only under their own path, for example licensed assets kept outside the repository. Missing paths are skipped with a note, `/`, `$HOME` and the config directories (`.claude`, `.config`, `.local`, `.ssh`, `.gnupg`) are refused.
 
@@ -167,6 +170,7 @@ Zed shows the stderr of the launcher under `dev: open acp logs`.
 
 - Changes in the working tree can still reach the host later, for example through build scripts, the language servers of Zed or Zed tasks. They should be reviewed before building on the host. Commits can also carry `.claude` past the read-only mount, so a diff of that path belongs before every merge.
 - `/proc` of the sandbox is unmasked, which nested podman needs to mount its own `/proc`. Writes there stay denied by the host kernel.
+- With `gpu`, the sandbox shares the GPU with the desktop. A hang or reset of the GPU caused there can also affect the session on the host, and the kernel driver becomes part of the attack surface.
 
 ## Permission title check
 
