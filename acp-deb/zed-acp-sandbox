@@ -246,9 +246,10 @@ run_sandbox() {
   check_project "$profile"
   podman image exists "$IMAGE" || build_image
 
-  # one line per value, an empty domain list stays an empty line
+  # one line per value, an empty domain list stays an empty line; the command
+  # substitution drops an empty last line, so read hits eof without mounts
   settings=$(read_settings)
-  { read -r network; read -r domains; read -r kvm; read -r gpu; IFS=$'\t' read -r -a mounts; } <<<"$settings"
+  { read -r network; read -r domains; read -r kvm; read -r gpu; IFS=$'\t' read -r -a mounts || mounts=(); } <<<"$settings"
   log "$profile in $PROJECT, network $network${domains:+, extra domains $domains}"
 
   local extra=()
