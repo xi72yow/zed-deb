@@ -19,7 +19,9 @@ done
 
 # the bundled binary has its own updater, which would bypass the pin
 export DISABLE_AUTOUPDATER=1
+NODE="${NODE:-node}"
+SHARE=/usr/share/zed-acp-pin
 if [ "${ZED_ACP_PERMISSION_POPUP:-}" = 1 ]; then
-  exec "${NODE:-node}" /usr/share/zed-acp-pin/permission-proxy.mjs "${NODE:-node}" "$AGENT" "$@"
+  exec "$NODE" "$SHARE/subagents-proxy.mjs" "$NODE" "$SHARE/permission-proxy.mjs" "$NODE" "$AGENT" "$@"
 fi
-exec "${NODE:-node}" "$AGENT" "$@"
+exec "$NODE" "$SHARE/subagents-proxy.mjs" "$NODE" "$AGENT" "$@"

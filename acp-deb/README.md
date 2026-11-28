@@ -135,6 +135,12 @@ Permission prompts of Zed show little in its notification. With `"env": { "ZED_A
 
 The window needs `gjs` and `gir1.2-gtk-3.0`, without them the request stays with Zed. It runs on XWayland, since Wayland clients cannot stay above other windows. It takes no focus, so a key press meant for another window does not reach it, and its buttons only react to the mouse. `AskUserQuestion` stays in Zed.
 
+### Background subagents
+
+Zed 1.30 announces the `subagents` client capability only behind its `acp-beta` feature flag ([`acp/v1.rs`](https://github.com/zed-industries/zed/blob/v1.30.2/crates/agent_servers/src/acp/v1.rs), `client_capabilities_for_agent`), which only Zed staff can enable ([`feature_flags.rs`](https://github.com/zed-industries/zed/blob/v1.30.2/crates/feature_flags/src/feature_flags.rs), "Overrides are a staff-only affordance"). Without the capability, the agent holds a turn open until every background subagent that it started has finished (`endsTurnsWithLiveSubagents` and `Turn.deferredSettle` in `claude-agent-acp` 0.109.0, `dist/v1/acp-agent.js`). Zed then queues each new message until all of them are done. `subagents-proxy.mjs` therefore adds `clientCapabilities.subagents` to the `initialize` request. It sits in front of every agent server, and in front of the permission window where that is enabled. With the proxy, a turn ends with its answer. The notification of a finished subagent starts a turn of its own, which Zed shows as well.
+
+Zed drops the updates of the child sessions with a warning in its log (`Ignoring a subagents update … Zed did not advertise the subagents capability`). As a result, the live view of a running subagent is missing, and only its result arrives through the main agent. Once Zed enables the capability for everyone, the proxy keeps the value that Zed sends and becomes redundant.
+
 ### Handoff
 
 One project uses three sessions, in one Zed window:

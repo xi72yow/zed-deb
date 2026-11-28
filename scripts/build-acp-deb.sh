@@ -58,7 +58,7 @@ build_pin() {
   install -D -m 755 "${SOURCE_DIR}/zed-acp-pin" "${pkg_dir}/usr/bin/zed-acp-pin"
   install -D -m 755 "${SOURCE_DIR}/zed-acp-pin-update" "${pkg_dir}/usr/bin/zed-acp-pin-update"
   sed -i "s|@NODE_IMAGE@|${NODE_IMAGE}|" "${pkg_dir}/usr/bin/zed-acp-pin-update"
-  install -D -m 644 -t "${pkg_dir}/usr/share/zed-acp-pin" "${SOURCE_DIR}"/permission-{proxy.mjs,popup.js}
+  install -D -m 644 -t "${pkg_dir}/usr/share/zed-acp-pin" "${SOURCE_DIR}"/{permission-proxy.mjs,permission-popup.js,subagents-proxy.mjs}
   install -m 644 "${SOURCE_DIR}"/zed-acp-pin-update.{service,timer} "${pkg_dir}/usr/lib/systemd/user/"
   install -m 644 "${SOURCE_DIR}/README.md" "${pkg_dir}/usr/share/doc/zed-acp-pin/README.md"
 

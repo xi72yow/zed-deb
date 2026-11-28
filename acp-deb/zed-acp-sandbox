@@ -16,7 +16,7 @@ SANDBOX_HOME=/home/agent
 INNER_STORAGE="$SANDBOX_HOME/.local/share/containers"
 PROJECT="$PWD"
 MOUNTS=()
-PERMISSION_PROXY=()
+AGENT_PROXIES=()
 
 # what the podman inside needs: the default capabilities of podman and an unmasked /proc to
 # mount its own
@@ -272,7 +272,7 @@ run_sandbox() {
   add_extra_mounts "${mounts[@]}"
 
   # the network capabilities are only for the firewall setup, the entrypoint drops them
-  exec "${PERMISSION_PROXY[@]}" podman run --rm -i \
+  exec "${AGENT_PROXIES[@]}" podman run --rm -i \
     "${NESTED_PODMAN[@]}" \
     --cap-add=NET_ADMIN,NET_RAW,NET_BIND_SERVICE \
     --device /dev/net/tun \
@@ -315,9 +315,10 @@ prune() {
 case "${1:-}" in
   work|yolo)
     [ -f "$AGENT" ] || die "no pinned agent found, run: zed-acp-pin-update latest"
-    # the proxy stays on the host, the window has no place inside the sandbox
+    # the proxies stay on the host, the window has no place inside the sandbox
+    AGENT_PROXIES=("$(host_node)" /usr/share/zed-acp-pin/subagents-proxy.mjs)
     if [ "$1" = work ] && [ "${ZED_ACP_PERMISSION_POPUP:-}" = 1 ]; then
-      PERMISSION_PROXY=("$(host_node)" /usr/share/zed-acp-pin/permission-proxy.mjs)
+      AGENT_PROXIES+=("$(host_node)" /usr/share/zed-acp-pin/permission-proxy.mjs)
     fi
     run_sandbox "$1" node "$AGENT" "${@:2}"
     ;;
