@@ -1,7 +1,7 @@
 // keeps what an agent server is doing in $XDG_RUNTIME_DIR/zed-acp/<pid>.json, for the panel
 // indicator of xiws. it only reads the acp messages that pass the proxy
 
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // a turn the agent starts on its own, for example for a finished subagent, has no end message
@@ -22,12 +22,22 @@ function rateLimitOf(update) {
   return { fiveHour: window(windows.five_hour), sevenDay: window(windows.seven_day), updatedAt: iso(Date.now()) };
 }
 
+// zed kills an agent server hard, which leaves its file behind
+function removeOrphans(directory) {
+  if (!existsSync(directory)) return;
+  for (const name of readdirSync(directory)) {
+    const pid = name.match(/^(\d+)\.json$/)?.[1];
+    if (pid && !existsSync(`/proc/${pid}`)) rmSync(join(directory, name), { force: true });
+  }
+}
+
 export function agentStatus(server) {
   const runtimeDir = process.env.XDG_RUNTIME_DIR;
   if (!runtimeDir) return { fromZed() {}, fromAgent() {}, remove() {} };
 
   const directory = join(runtimeDir, "zed-acp");
   const file = join(directory, `${process.pid}.json`);
+  removeOrphans(directory);
   const sessions = new Map();
   const childParents = new Map();
   const pendingRequests = new Map();
@@ -112,9 +122,12 @@ export function agentStatus(server) {
   const onSubagent = (parent, update) => {
     childParents.set(update.sessionId, parent.id);
     const known = parent.subagents.get(update.sessionId);
-    const sub = known ?? { id: update.sessionId, title: null, startedAt: Date.now(), endedAt: null, tools: [] };
+    const state = update.state?.state === "running" ? "RUNNING" : "IDLE";
+    // a loaded thread replays its subagents as finished, their start is unknown
+    const startedAt = state === "RUNNING" ? Date.now() : null;
+    const sub = known ?? { id: update.sessionId, title: null, startedAt, endedAt: null, tools: [] };
     sub.title = update.title ?? sub.title;
-    sub.state = update.state?.state === "running" ? "RUNNING" : "IDLE";
+    sub.state = state;
     sub.stopReason = update.state?.stopReason?.toUpperCase() ?? null;
     sub.endedAt = sub.state === "IDLE" ? (sub.endedAt ?? Date.now()) : null;
     parent.subagents.set(sub.id, sub);
