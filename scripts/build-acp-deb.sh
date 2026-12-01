@@ -85,10 +85,9 @@ build_pi_pin() {
 
   write_control "${pkg_dir}" pi-acp-pin \
     "podman, libglib2.0-bin, nodejs-26 | nodejs-24 | nodejs-22 | nodejs (>= 22)" \
-    "Pinned, delayed updates for the pi ACP adapter in Zed" \
-" Installs the pi ACP adapter from npm per user and updates it daily,
- only to releases older than seven days. Ships no adapter code itself, pi
- itself is installed separately and not updated by the pin."
+    "Pinned, delayed updates for the pi ACP adapter and pi in Zed" \
+" Installs the pi ACP adapter and pi from npm per user and updates both
+ daily, only to releases older than seven days. Ships no agent code itself."
 
   write_timer_scripts "${pkg_dir}" pi-acp-pin-update.timer
   finish_package "${pkg_dir}" pi-acp-pin

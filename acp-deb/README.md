@@ -70,12 +70,13 @@ To roll back, swap `~/.local/share/zed-acp-pin.previous` back into place and res
 
 ## pi-acp-pin
 
-The same pin for the pi ACP adapter (npm `pi-acp`, [svkozak/pi-acp](https://github.com/svkozak/pi-acp)), which runs [pi](https://github.com/earendil-works/pi) as an agent server in Zed. Same rules as above: daily timer at 09:00, newest release older than seven days, `npm install --before` for the whole dependency tree, signature audit, staged swap with the previous version in `pi-acp-pin.previous`, advisories to `$XDG_RUNTIME_DIR/pi-acp/pin-update.json` and a desktop notification. The package ships no adapter code, pi itself is installed separately.
+The same pin for pi in Zed: it installs the pi ACP adapter (npm `pi-acp`, [svkozak/pi-acp](https://github.com/svkozak/pi-acp)) together with pi itself (`@earendil-works/pi-coding-agent`), each with its own release cycle and cutoff. Same rules as above: daily timer at 09:00, newest releases older than seven days, `npm install --before` for the whole dependency tree, signature audit, staged swap with the previous pair in `pi-acp-pin.previous`, advisories to `$XDG_RUNTIME_DIR/pi-acp/pin-update.json` and a desktop notification. The package ships no code itself.
 
 Differences to `zed-acp-pin`:
 
-- The adapter only mediates between Zed and pi, which it starts from the `PATH`. The pin manages the adapter, not pi, and `PI_NO_UPDATE_CHECK=1` keeps pi from updating itself past the adapter version Zed expects.
-- The smoke test of an installed release only checks that the bundle loads and the argument path runs, there is no Claude-style permission presentation to verify.
+- The adapter only mediates between Zed and pi and starts it from the `PATH`; the launcher puts the pinned pi first on it, so Zed runs adapter and pi as one pinned pair. A native pi for the terminal is untouched by this and keeps updating itself. To run it on the pin as well, replace it with a wrapper that starts the pinned copy.
+- `PI_NO_UPDATE_CHECK=1` keeps the pinned pi from updating itself past the pin.
+- The smoke test of an installed release only checks that both bundles load and the argument path runs, there is no Claude-style permission presentation to verify.
 - No permission window and no proxy, so `gjs` and `gir1.2-gtk-3.0` are not needed, only `gdbus` for the notifications.
 
 ### Setup
@@ -174,7 +175,7 @@ Zed drops the updates of the child sessions with a warning in its log (`Ignoring
 
 ### Agent status
 
-The same proxy writes what its agent server is doing to `$XDG_RUNTIME_DIR/zed-acp/<pid>.json`, for the panel indicator of `xiws` in [xi-extensions](https://github.com/xi72yow/xi-extensions). The file holds the server (`pin`, `work`, `yolo`) and, per session, the project directory, the title, the state (`RUNNING`, `IDLE`, `WAITING_PERMISSION`), the used context window and the last tool call. It also lists the subagents with title, state, start and end, and their last ten tool calls with status. Zed sends no message when a thread is closed, so a session stays until its agent server ends. Of the finished subagents the ten most recent per session are kept, a long thread would pile them up otherwise. The file is written atomically, and it is removed when the agent server ends.
+The same proxy writes what its agent server is doing to `$XDG_RUNTIME_DIR/zed-acp/<pid>.json`, for the panel indicator of `xiws` in [xi-extensions](https://github.com/xi72yow/xi-extensions). The file holds the server (`pin`, `work`, `yolo`) and, per session, the project directory, the title, the state (`RUNNING`, `IDLE`, `WAITING_PERMISSION`), the used context window and the last tool call. It also lists the subagents with title, state, start and end, and their last ten tool calls with status. Zed sends no message when a thread is closed, so a session stays until its agent server ends. Of the finished subagents the ten most recent per session are kept, a long thread would pile them up otherwise. A loaded thread replays its subagents as already finished, their start time stays empty then. The file is written atomically, and it is removed when the agent server ends. Zed tends to kill agent servers hard, so every proxy removes files of processes that no longer exist when it starts.
 
 The limits of the subscription come along as well. The adapter attaches them to every `usage_update` under `_meta["_claude/rateLimit"]`, the proxy keeps the five hour and the seven day window with utilization, reset time and status as `rateLimit`. They belong to the account, so every agent server reports the same values, the newest one is the current. The field is an extension of the adapter rather than part of ACP and may change with an update of the agent.
 
