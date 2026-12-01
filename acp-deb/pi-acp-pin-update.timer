@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily update and audit of the pinned pi ACP adapter
+
+[Timer]
+OnCalendar=*-*-* 09:00
+Persistent=true
+# the audit result lives on tmpfs, a login has to bring it back
+OnStartupSec=2min
+
+[Install]
+WantedBy=timers.target

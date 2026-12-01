@@ -1,0 +1,6 @@
+[Unit]
+Description=Update the pinned pi ACP adapter to a settled release and audit it
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pi-acp-pin-update --auto

@@ -68,6 +68,37 @@ zed-acp-pin-update audit      # advisories in the installed tree
 
 To roll back, swap `~/.local/share/zed-acp-pin.previous` back into place and restart Zed.
 
+## pi-acp-pin
+
+The same pin for the pi ACP adapter (npm `pi-acp`, [svkozak/pi-acp](https://github.com/svkozak/pi-acp)), which runs [pi](https://github.com/earendil-works/pi) as an agent server in Zed. Same rules as above: daily timer at 09:00, newest release older than seven days, `npm install --before` for the whole dependency tree, signature audit, staged swap with the previous version in `pi-acp-pin.previous`, advisories to `$XDG_RUNTIME_DIR/pi-acp/pin-update.json` and a desktop notification. The package ships no adapter code, pi itself is installed separately.
+
+Differences to `zed-acp-pin`:
+
+- The adapter only mediates between Zed and pi, which it starts from the `PATH`. The pin manages the adapter, not pi, and `PI_NO_UPDATE_CHECK=1` keeps pi from updating itself past the adapter version Zed expects.
+- The smoke test of an installed release only checks that the bundle loads and the argument path runs, there is no Claude-style permission presentation to verify.
+- No permission window and no proxy, so `gjs` and `gir1.2-gtk-3.0` are not needed, only `gdbus` for the notifications.
+
+### Setup
+
+```bash
+sudo apt install pi-acp-pin
+pi-acp-pin-update latest
+systemctl --user daemon-reload
+systemctl --user start pi-acp-pin-update.timer
+```
+
+In `~/.config/zed/settings.json`:
+
+```json
+"agent_servers": {
+  "pi-acp": { "type": "custom", "command": "pi-acp-pin" }
+}
+```
+
+The registry entry of the same name resolves the newest release through npx on every start, without a minimum age, and should be removed for the pin to be effective.
+
+`PI_ACP_PIN_MIN_AGE_DAYS` overrides the minimum age, `PI_ACP_PIN_DIR` the install directory. To roll back, swap `~/.local/share/pi-acp-pin.previous` back into place and restart Zed.
+
 ## zed-acp-sandbox
 
 Runs the pinned agent in a rootless podman container, as two agent servers next to `zed-acp-pin`:

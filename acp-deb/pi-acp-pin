@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+# Starts the pinned pi ACP adapter, configured as a custom agent server in Zed
+
+AGENT="${PI_ACP_PIN_DIR:-$HOME/.local/share/pi-acp-pin}/node_modules/pi-acp/dist/index.js"
+
+if [ ! -f "$AGENT" ]; then
+  echo "no pinned pi-acp found, run: pi-acp-pin-update latest" >&2
+  exit 1
+fi
+
+for candidate in /usr/lib/nodejs-26/bin/node /usr/lib/nodejs-24/bin/node /usr/lib/nodejs-22/bin/node; do
+  if [ -x "$candidate" ]; then
+    NODE="$candidate"
+    break
+  fi
+done
+
+# pi has its own update mechanism; the pin manages the adapter, not pi itself
+export PI_NO_UPDATE_CHECK=1
+NODE="${NODE:-node}"
+exec "$NODE" "$AGENT" "$@"

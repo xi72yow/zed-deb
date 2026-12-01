@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Build the zed-acp-pin and zed-acp-sandbox .debs from acp-deb/, which ship no agent code
+# Build the zed-acp-pin, pi-acp-pin and zed-acp-sandbox .debs from acp-deb/, which ship no agent code
 # Usage: ./scripts/build-acp-deb.sh [VERSION]
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -73,6 +73,27 @@ build_pin() {
   finish_package "${pkg_dir}" zed-acp-pin
 }
 
+build_pi_pin() {
+  local pkg_dir="${WORKDIR}/pi-acp-pin_${VERSION}_all"
+  mkdir -p "${pkg_dir}/DEBIAN" "${pkg_dir}/usr/lib/systemd/user" "${pkg_dir}/usr/share/doc/pi-acp-pin"
+
+  install -D -m 755 "${SOURCE_DIR}/pi-acp-pin" "${pkg_dir}/usr/bin/pi-acp-pin"
+  install -D -m 755 "${SOURCE_DIR}/pi-acp-pin-update" "${pkg_dir}/usr/bin/pi-acp-pin-update"
+  sed -i "s|@NODE_IMAGE@|${NODE_IMAGE}|" "${pkg_dir}/usr/bin/pi-acp-pin-update"
+  install -m 644 "${SOURCE_DIR}"/pi-acp-pin-update.{service,timer} "${pkg_dir}/usr/lib/systemd/user/"
+  install -m 644 "${SOURCE_DIR}/README.md" "${pkg_dir}/usr/share/doc/pi-acp-pin/README.md"
+
+  write_control "${pkg_dir}" pi-acp-pin \
+    "podman, libglib2.0-bin, nodejs-26 | nodejs-24 | nodejs-22 | nodejs (>= 22)" \
+    "Pinned, delayed updates for the pi ACP adapter in Zed" \
+" Installs the pi ACP adapter from npm per user and updates it daily,
+ only to releases older than seven days. Ships no adapter code itself, pi
+ itself is installed separately and not updated by the pin."
+
+  write_timer_scripts "${pkg_dir}" pi-acp-pin-update.timer
+  finish_package "${pkg_dir}" pi-acp-pin
+}
+
 # Usage: write_timer_scripts <package dir> <user timer>
 write_timer_scripts() {
   local pkg_dir="$1" timer="$2"
@@ -117,4 +138,5 @@ build_sandbox() {
 }
 
 build_pin
+build_pi_pin
 build_sandbox
