@@ -316,7 +316,7 @@ case "${1:-}" in
   work|yolo)
     [ -f "$AGENT" ] || die "no pinned agent found, run: zed-acp-pin-update latest"
     # the proxies stay on the host, the window has no place inside the sandbox
-    AGENT_PROXIES=("$(host_node)" /usr/share/zed-acp-pin/subagents-proxy.mjs)
+    AGENT_PROXIES=("$(host_node)" /usr/share/zed-acp-pin/agent-proxy.mjs "$1")
     if [ "$1" = work ] && [ "${ZED_ACP_PERMISSION_POPUP:-}" = 1 ]; then
       AGENT_PROXIES+=("$(host_node)" /usr/share/zed-acp-pin/permission-proxy.mjs)
     fi

@@ -22,6 +22,6 @@ export DISABLE_AUTOUPDATER=1
 NODE="${NODE:-node}"
 SHARE=/usr/share/zed-acp-pin
 if [ "${ZED_ACP_PERMISSION_POPUP:-}" = 1 ]; then
-  exec "$NODE" "$SHARE/subagents-proxy.mjs" "$NODE" "$SHARE/permission-proxy.mjs" "$NODE" "$AGENT" "$@"
+  exec "$NODE" "$SHARE/agent-proxy.mjs" pin "$NODE" "$SHARE/permission-proxy.mjs" "$NODE" "$AGENT" "$@"
 fi
-exec "$NODE" "$SHARE/subagents-proxy.mjs" "$NODE" "$AGENT" "$@"
+exec "$NODE" "$SHARE/agent-proxy.mjs" pin "$NODE" "$AGENT" "$@"

@@ -6,12 +6,12 @@ The package contains no Anthropic code. The agent is downloaded from npm on each
 
 ## Flow
 
-1. `zed-acp-pin-update.timer` runs daily at 09:00 and catches up on missed runs.
+1. `zed-acp-pin-update.timer` runs daily at 09:00, catches up on missed runs and runs two minutes after login as well.
 2. `zed-acp-pin-update --auto` resolves the newest stable release older than the minimum age.
 3. The release is installed into a staging directory, inside a digest-pinned `node:22-slim` container and with `--ignore-scripts`. `npm install --before` applies the same cutoff to every transitive dependency.
 4. `npm audit signatures` and a test of the permission title run against the staging directory.
 5. Only then the copy in `~/.local/share/zed-acp-pin` is swapped, the old one moves to `zed-acp-pin.previous`.
-6. `npm audit` checks the installed tree for high or critical advisories.
+6. `npm audit` checks the installed tree for high or critical advisories. The result goes to `$XDG_RUNTIME_DIR/zed-acp/pin-update.json` with version, time of the check and the advisories, for the panel indicator of `xiws`. The directory is a tmpfs, hence the run after login.
 7. A desktop notification reports the update, the advisories or the failure. A failed update leaves the installed version in place.
 
 A new version becomes active after restarting Zed. New threads may start with it earlier.
@@ -137,9 +137,17 @@ The window needs `gjs` and `gir1.2-gtk-3.0`, without them the request stays with
 
 ### Background subagents
 
-Zed 1.30 announces the `subagents` client capability only behind its `acp-beta` feature flag ([`acp/v1.rs`](https://github.com/zed-industries/zed/blob/v1.30.2/crates/agent_servers/src/acp/v1.rs), `client_capabilities_for_agent`), which only Zed staff can enable ([`feature_flags.rs`](https://github.com/zed-industries/zed/blob/v1.30.2/crates/feature_flags/src/feature_flags.rs), "Overrides are a staff-only affordance"). Without the capability, the agent holds a turn open until every background subagent that it started has finished (`endsTurnsWithLiveSubagents` and `Turn.deferredSettle` in `claude-agent-acp` 0.109.0, `dist/v1/acp-agent.js`). Zed then queues each new message until all of them are done. `subagents-proxy.mjs` therefore adds `clientCapabilities.subagents` to the `initialize` request. It sits in front of every agent server, and in front of the permission window where that is enabled. With the proxy, a turn ends with its answer. The notification of a finished subagent starts a turn of its own, which Zed shows as well.
+Zed 1.30 announces the `subagents` client capability only behind its `acp-beta` feature flag ([`acp/v1.rs`](https://github.com/zed-industries/zed/blob/v1.30.2/crates/agent_servers/src/acp/v1.rs), `client_capabilities_for_agent`), which only Zed staff can enable ([`feature_flags.rs`](https://github.com/zed-industries/zed/blob/v1.30.2/crates/feature_flags/src/feature_flags.rs), "Overrides are a staff-only affordance"). Without the capability, the agent holds a turn open until every background subagent that it started has finished (`endsTurnsWithLiveSubagents` and `Turn.deferredSettle` in `claude-agent-acp` 0.109.0, `dist/v1/acp-agent.js`). Zed then queues each new message until all of them are done. `agent-proxy.mjs` therefore adds `clientCapabilities.subagents` to the `initialize` request. It sits in front of every agent server, and in front of the permission window where that is enabled. With the proxy, a turn ends with its answer. The notification of a finished subagent starts a turn of its own, which Zed shows as well.
 
 Zed drops the updates of the child sessions with a warning in its log (`Ignoring a subagents update … Zed did not advertise the subagents capability`). As a result, the live view of a running subagent is missing, and only its result arrives through the main agent. Once Zed enables the capability for everyone, the proxy keeps the value that Zed sends and becomes redundant.
+
+### Agent status
+
+The same proxy writes what its agent server is doing to `$XDG_RUNTIME_DIR/zed-acp/<pid>.json`, for the panel indicator of `xiws` in [xi-extensions](https://github.com/xi72yow/xi-extensions). The file holds the server (`pin`, `work`, `yolo`) and, per session, the project directory, the title, the state (`RUNNING`, `IDLE`, `WAITING_PERMISSION`), the used context window and the last tool call. It also lists the subagents with title, state, start and end, and their last ten tool calls with status. Zed sends no message when a thread is closed, so a session stays until its agent server ends. Of the finished subagents the ten most recent per session are kept, a long thread would pile them up otherwise. The file is written atomically, and it is removed when the agent server ends.
+
+The limits of the subscription come along as well. The adapter attaches them to every `usage_update` under `_meta["_claude/rateLimit"]`, the proxy keeps the five hour and the seven day window with utilization, reset time and status as `rateLimit`. They belong to the account, so every agent server reports the same values, the newest one is the current. The field is an extension of the adapter rather than part of ACP and may change with an update of the agent.
+
+A turn that the agent starts on its own, for example after a subagent has finished, has no end message. It counts as `RUNNING` until the agent has sent nothing for 15 seconds.
 
 ### Handoff
 
@@ -162,7 +170,7 @@ zed-acp-sandbox shell work                       # bash in the sandbox of the cu
 zed-acp-sandbox shell work cat /run/dnsmasq/dnsmasq.log   # dns queries, refused ones have no forwarded line
 ```
 
-Zed shows the stderr of the launcher under `dev: open acp logs`.
+Zed shows the stderr of the launcher under `dev: open acp logs`. With `"env": { "ZED_ACP_TRACE": "/tmp/zed-acp-trace.jsonl" }` on an agent server, `agent-proxy.mjs` appends every message in both directions to that file, with a timestamp and `>` for Zed to agent or `<` for agent to Zed.
 
 ### Updates and cleanup
 

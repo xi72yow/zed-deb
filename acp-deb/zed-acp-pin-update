@@ -30,11 +30,25 @@ if (!published) process.exit(1);
 console.log(version, new Date(Math.max(minAgeCutoff, Date.parse(published))).toISOString());
 EOF
 
+# prints the number of high or critical advisories, then the status for the panel indicator of xiws
 read -r -d '' AUDIT_JS <<'EOF' || true
 const report = JSON.parse(require("fs").readFileSync(0));
 if (!report.metadata) process.exit(1);
 const { high = 0, critical = 0 } = report.metadata.vulnerabilities;
+const advisories = new Map();
+for (const vulnerability of Object.values(report.vulnerabilities ?? {})) {
+  for (const via of vulnerability.via) {
+    if (typeof via !== "object" || !["high", "critical"].includes(via.severity)) continue;
+    advisories.set(via.url, { name: via.name, severity: via.severity.toUpperCase(), title: via.title, url: via.url, range: via.range });
+  }
+}
 console.log(high + critical);
+console.log(JSON.stringify({
+  version: process.env.VERSION,
+  checkedAt: new Date().toISOString(),
+  minAgeDays: Number(process.env.MIN_AGE_DAYS),
+  advisories: [...advisories.values()],
+}));
 EOF
 
 read -r -d '' PERMISSION_TITLE_JS <<EOF || true
@@ -68,15 +82,28 @@ notify() {
     "zed-acp-pin" 0 "$1" "$2" "$3" "[]" "{}" 0 >/dev/null
 }
 
+# next to the status files of agent-proxy.mjs, on tmpfs like them. the timer also runs
+# shortly after login, so the file is back then
+publish_audit() {
+  [ -n "${XDG_RUNTIME_DIR:-}" ] || return 0
+  local dir="$XDG_RUNTIME_DIR/zed-acp"
+  mkdir -p "$dir"
+  printf '%s\n' "$1" >"$dir/pin-update.json.tmp"
+  mv "$dir/pin-update.json.tmp" "$dir/pin-update.json"
+}
+
 # security fixes are delayed by the minimum age as well, known advisories surface them earlier
 audit_installed() {
-  local findings
+  local output findings summary
   [ -f "$TARGET/package-lock.json" ] || { echo "no lockfile in $TARGET, skipping audit"; return; }
-  if ! findings=$(podman run --rm -v "$TARGET:/app:ro,Z" -w /app "$IMAGE" \
+  if ! output=$(podman run --rm -v "$TARGET:/app:ro,Z" -w /app \
+    -e VERSION="$(installed_version)" -e MIN_AGE_DAYS="$MIN_AGE_DAYS" "$IMAGE" \
     sh -c 'npm audit --omit=dev --json | node -e "$1"' sh "$AUDIT_JS" </dev/null); then
     notify "dialog-error" "Zed ACP pin: audit failed" "$JOURNAL_HINT"
     return 1
   fi
+  { read -r findings; read -r summary; } <<<"$output"
+  publish_audit "$summary"
   echo "audit: $findings high or critical advisories"
   if [ "$findings" -gt 0 ]; then
     notify "dialog-warning" "Zed ACP pin: $findings high or critical advisories in $(installed_version)" \
