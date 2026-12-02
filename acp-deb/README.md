@@ -100,6 +100,40 @@ The registry entry of the same name resolves the newest release through npx on e
 
 `PI_ACP_PIN_MIN_AGE_DAYS` overrides the minimum age, `PI_ACP_PIN_DIR` the install directory. To roll back, swap `~/.local/share/pi-acp-pin.previous` back into place and restart Zed.
 
+## pi-acp-sandbox
+
+Runs the same pinned pi in a rootless podman container, as one agent server next to `pi-acp-pin`. Pi works alone in it, without the permission gate. It uses the same container as `zed-acp-sandbox`: firewall with allowlisted DNS, protected git and podman inside, one image store per project.
+
+```json
+"agent_servers": {
+  "pi-sandbox": { "type": "custom", "command": "pi-acp-sandbox" }
+}
+```
+
+### Setup
+
+```bash
+sudo apt install pi-acp-sandbox
+pi-melious-key set      # paste the melious key, it goes into the os keyring
+pi-acp-sandbox build     # builds the local image, otherwise the first start in Zed does it
+```
+
+### What it does
+
+- **Config:** every start copies the host `~/.pi` fresh into the per-project state, so extensions, settings and skills apply from the next session on — pi locks files next to its config, a read-only mount would crash it. The melious key is stripped from the copy, it comes from the keyring. Only `agent/sessions` is overlaid with the real host session store: sandbox sessions appear there and `pi --continue` and `/resume` find them.
+- **Key:** the launcher reads the melious key from the os keyring (Secret Service over D-Bus, `pi-melious-key` manages it) and passes it into the container as `MELIOUS_API_KEY`; the melious extension reads the env first. The key file is no longer needed, the keyring replaces it.
+- **Gate off:** `PI_SANDBOX=1` in the container tells a permission gate in `~/.pi/agent/extensions` to stand aside, so pi works alone. On the host, `pi-acp-pin` and the terminal run with the gate.
+- **Network:** strict by default, the allowlist plus `api.melious.ai`. Extra domains and per-project settings live in `~/.config/pi-acp-sandbox/settings.json`, same schema as the one of `zed-acp-sandbox` (`network`, `domains`, `projects`, `kvm`, `gpu`, `mounts`).
+- **Project:** same rules as yolo there: git repository needed, `.git/hooks` and `.git/config` read-only, a git wrapper refuses `push`, `prune`, `reflog expire` and `gc --prune=now`. Project trust cannot ask in RPC mode, project `.pi` resources are skipped.
+- **Updates:** `pi-acp-sandbox-maintain.timer` rebuilds the image without cache every Monday at 10:00 and prunes, like the one of `zed-acp-sandbox`.
+
+### Debugging
+
+```bash
+pi-acp-sandbox shell                    # bash in the sandbox of the current directory
+pi-acp-sandbox shell cat /run/dnsmasq/dnsmasq.log   # dns queries, refused ones have no forwarded line
+```
+
 ## zed-acp-sandbox
 
 Runs the pinned agent in a rootless podman container, as two agent servers next to `zed-acp-pin`:

@@ -1,0 +1,6 @@
+[Unit]
+Description=Rebuild the pi-acp-sandbox image with current Debian packages and prune it
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pi-acp-sandbox maintain

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Build the zed-acp-pin, pi-acp-pin and zed-acp-sandbox .debs from acp-deb/, which ship no agent code
+# Build the zed-acp-pin, pi-acp-pin, pi-acp-sandbox and zed-acp-sandbox .debs from acp-deb/, which ship no agent code
 # Usage: ./scripts/build-acp-deb.sh [VERSION]
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -79,7 +79,9 @@ build_pi_pin() {
 
   install -D -m 755 "${SOURCE_DIR}/pi-acp-pin" "${pkg_dir}/usr/bin/pi-acp-pin"
   install -D -m 755 "${SOURCE_DIR}/pi-acp-pin-update" "${pkg_dir}/usr/bin/pi-acp-pin-update"
+  install -D -m 755 "${SOURCE_DIR}/pi-melious-key" "${pkg_dir}/usr/bin/pi-melious-key"
   sed -i "s|@NODE_IMAGE@|${NODE_IMAGE}|" "${pkg_dir}/usr/bin/pi-acp-pin-update"
+  install -D -m 644 -t "${pkg_dir}/usr/share/pi-acp-pin" "${SOURCE_DIR}"/{melious-key,keyring,dbus}.mjs
   install -m 644 "${SOURCE_DIR}"/pi-acp-pin-update.{service,timer} "${pkg_dir}/usr/lib/systemd/user/"
   install -m 644 "${SOURCE_DIR}/README.md" "${pkg_dir}/usr/share/doc/pi-acp-pin/README.md"
 
@@ -113,6 +115,28 @@ POSTEOF
   chmod 755 "${pkg_dir}/DEBIAN/postinst" "${pkg_dir}/DEBIAN/prerm"
 }
 
+build_pi_sandbox() {
+  local pkg_dir="${WORKDIR}/pi-acp-sandbox_${VERSION}_all"
+  mkdir -p "${pkg_dir}/DEBIAN" "${pkg_dir}/usr/share/pi-acp-sandbox/image" \
+    "${pkg_dir}/usr/lib/systemd/user" "${pkg_dir}/usr/share/doc/pi-acp-sandbox"
+
+  install -D -m 755 "${SOURCE_DIR}/pi-acp-sandbox" "${pkg_dir}/usr/bin/pi-acp-sandbox"
+  sed -i "s|@IMAGE_ID@|${IMAGE_ID}|" "${pkg_dir}/usr/bin/pi-acp-sandbox"
+  install -m 644 "${SANDBOX_DIR}"/* "${pkg_dir}/usr/share/pi-acp-sandbox/image/"
+  install -m 644 "${SOURCE_DIR}"/pi-acp-sandbox-maintain.{service,timer} "${pkg_dir}/usr/lib/systemd/user/"
+  install -m 644 "${SOURCE_DIR}/README.md" "${pkg_dir}/usr/share/doc/pi-acp-sandbox/README.md"
+
+  write_control "${pkg_dir}" pi-acp-sandbox \
+    "pi-acp-pin (= ${VERSION}), podman, jq, git" \
+    "Pinned pi agent for Zed in a podman sandbox" \
+" Runs the pinned pi and adapter in a rootless podman container with a firewall
+ and podman inside, on the host config in ~/.pi. Pi works alone in it, the
+ melious key comes from the os keyring."
+
+  write_timer_scripts "${pkg_dir}" pi-acp-sandbox-maintain.timer
+  finish_package "${pkg_dir}" pi-acp-sandbox
+}
+
 build_sandbox() {
   local pkg_dir="${WORKDIR}/zed-acp-sandbox_${VERSION}_all"
   mkdir -p "${pkg_dir}/DEBIAN" "${pkg_dir}/usr/share/zed-acp-sandbox/image" \
@@ -138,4 +162,5 @@ build_sandbox() {
 
 build_pin
 build_pi_pin
+build_pi_sandbox
 build_sandbox

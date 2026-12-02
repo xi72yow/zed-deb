@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs the pinned pi with the pinned adapter in a podman sandbox, configured as a custom
+# agent server in Zed. Pi works alone in it, its config comes from the host ~/.pi.
+# Usage: pi-acp-sandbox | shell [command...] | build | prune | maintain
+# stdout belongs to the ACP protocol, own output goes to stderr
+
+IMAGE_ID="@IMAGE_ID@"
+PIN_SHARE=/usr/share/pi-acp-pin
+IMAGE="localhost/pi-acp-sandbox:$IMAGE_ID-uid$(id -u)"
+PIN_DIR="${PI_ACP_PIN_DIR:-$HOME/.local/share/pi-acp-pin}"
+AGENT="$PIN_DIR/node_modules/pi-acp/dist/index.js"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/pi-acp-sandbox"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/pi-acp-sandbox/settings.json"
+PI_HOME="$HOME/.pi"
+PI_SESSIONS="$PI_HOME/agent/sessions"
+SANDBOX_HOME=/home/agent
+INNER_STORAGE="$SANDBOX_HOME/.local/share/containers"
+PROJECT="$PWD"
+MOUNTS=()
+
+# what the podman inside needs: the default capabilities of podman and an unmasked /proc to
+# mount its own
+NESTED_PODMAN=(
+  --userns=keep-id
+  --cap-drop=ALL
+  --cap-add=CHOWN,DAC_OVERRIDE,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,SYS_CHROOT,SETFCAP
+  --security-opt unmask=/proc/*
+  --device /dev/fuse
+)
+
+# one image store per project: concurrent sandboxes would share it with separate runtime state,
+# and one project could plant images under names another one uses
+project_volume() {
+  local volume
+  volume="pi-acp-sandbox-$(printf '%s' "$PROJECT" | sha256sum | cut -c1-12)"
+  podman volume exists "$volume" || podman volume create \
+    --label pi-acp-sandbox=true --label pi-acp-sandbox.project="$PROJECT" "$volume" >/dev/null
+  echo "$volume"
+}
+
+log() { echo "pi-acp-sandbox: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+host_node() {
+  local candidate
+  for candidate in /usr/lib/nodejs-26/bin/node /usr/lib/nodejs-24/bin/node /usr/lib/nodejs-22/bin/node; do
+    [ -x "$candidate" ] && { echo "$candidate"; return; }
+  done
+  echo node
+}
+
+melious_key() {
+  "$(host_node)" "$PIN_SHARE/melious-key.mjs" "$@"
+}
+
+check_project() {
+  case "$PROJECT" in
+    /|"$HOME") die "refusing to mount $PROJECT, open a project directory in Zed" ;;
+  esac
+  [ -d "$PROJECT/.git" ] || die "the sandbox needs a git repository with a .git directory in $PROJECT"
+  if [ -n "$(git -C "$PROJECT" status --porcelain 2>/dev/null)" ]; then
+    log "warning: uncommitted changes in $PROJECT will mix with the changes of the sandbox"
+  fi
+}
+
+# the network settings live on the host, a project could otherwise open its own firewall
+read_settings() {
+  local json='{}'
+  [ -f "$CONFIG" ] && json=$(<"$CONFIG")
+  jq -r --arg project "$PROJECT" '
+    (.projects[$project] // {}) as $p
+    | ($p.network // .network // "strict"),
+      ((.domains // []) + ($p.domains // []) | join(",")),
+      ($p.kvm // false),
+      ($p.gpu // false),
+      (($p.mounts // []) | join("\t"))' <<<"$json"
+}
+
+# extra host directories are mounted read-only under their own path, only from the host config
+add_extra_mounts() {
+  local dir resolved
+  for dir in "$@"; do
+    resolved=$(realpath -e -- "$dir" 2>/dev/null) || { log "skipping mount $dir, it does not exist"; continue; }
+    [ -d "$resolved" ] || die "refusing to mount $resolved, it is not a directory"
+    case "$resolved" in
+      /|"$HOME"|"$HOME/.pi"*|"$HOME/.config"*|"$HOME/.local"*|"$HOME/.ssh"*|"$HOME/.gnupg"*)
+        die "refusing to mount $resolved" ;;
+    esac
+    MOUNTS+=(-v "$resolved:$resolved:ro")
+    log "read-only mount $resolved"
+  done
+}
+
+# render nodes allow compute and offscreen rendering, but neither display nor modesetting, which
+# stay with the primary nodes (card*)
+add_render_nodes() {
+  local -n devices="$1"
+  local node found=0
+  for node in /dev/dri/renderD*; do
+    [ -c "$node" ] || continue
+    devices+=(--device "$node")
+    found=1
+  done
+  if [ "$found" = 1 ]; then
+    devices+=(--group-add keep-groups)
+    log "gpu render nodes passed through"
+  else
+    log "gpu requested, but no render node found under /dev/dri"
+  fi
+}
+
+# hooks and config would run on the host with the next git call there
+mount_git_protection() {
+  local gitdir
+  [ -d "$PROJECT/.git" ] || return 0
+  while read -r gitdir; do
+    mkdir -p "$gitdir/hooks"
+    MOUNTS+=(-v "$gitdir/hooks:$gitdir/hooks:ro")
+    [ -f "$gitdir/config" ] && MOUNTS+=(-v "$gitdir/config:$gitdir/config:ro")
+  done < <(
+    echo "$PROJECT/.git"
+    [ -d "$PROJECT/.git/modules" ] && find "$PROJECT/.git/modules" -type d -name objects -printf '%h\n'
+  )
+}
+
+# the pi config follows the host dynamically: every start copies ~/.pi fresh, so
+# extensions, settings and skills apply from the next session on. pi needs to write lock
+# files next to its config, a read-only ~/.pi crashes it. the copy is writable, the key
+# file is stripped from it, the key comes from the keyring instead. the deeper session
+# mount reaches the host session store, pi --continue and /resume find sandbox sessions
+# there.
+prepare_pi_home() {
+  # per project: concurrent sandboxes of different projects would clobber one copy.
+  # flock serializes concurrent starts of the same project
+  local hash copy
+  hash=$(printf '%s' "$PROJECT" | sha256sum | cut -c1-12)
+  copy="$DATA/pi-$hash"
+  mkdir -p "$DATA"
+  exec 9>"$DATA/lock-$hash"
+  flock 9
+  rm -rf "$copy"
+  mkdir -p "$copy"
+  (cd "$PI_HOME" && tar -cf - --exclude='./agent/sessions' .) | tar -xf - -C "$copy"
+  rm -f "$copy/agent/melious.key"
+  printf '%s\n' "$PROJECT" >"$DATA/pi-$hash.project"
+  mkdir -p "$copy/agent/sessions" "$PI_SESSIONS"
+  MOUNTS+=(
+    -v "$copy:$SANDBOX_HOME/.pi"
+    -v "$PI_SESSIONS:$SANDBOX_HOME/.pi/agent/sessions"
+  )
+}
+
+build_image() {
+  log "building $IMAGE"
+  podman build "$@" --build-arg UID="$(id -u)" -t "$IMAGE" /usr/share/pi-acp-sandbox/image </dev/null >&2
+  remove_old_tags
+}
+
+# an image still used by a running sandbox stays, the next prune catches it
+remove_old_tags() {
+  podman images --format '{{.Repository}}:{{.Tag}}' \
+    | grep "^localhost/pi-acp-sandbox:.*-uid$(id -u)$" | grep -vx "$IMAGE" \
+    | xargs -r podman rmi 2>/dev/null >&2 || true
+}
+
+run_sandbox() {
+  local settings network domains kvm gpu mounts key
+  check_project
+  podman image exists "$IMAGE" || build_image
+
+  # one line per value, an empty domain list stays an empty line; the command
+  # substitution drops an empty last line, so read hits eof without mounts
+  settings=$(read_settings)
+  { read -r network; read -r domains; read -r kvm; read -r gpu; IFS=$'\t' read -r -a mounts || mounts=(); } <<<"$settings"
+  domains="api.melious.ai${domains:+,$domains}"
+  log "$PROJECT, network $network, extra domains $domains"
+
+  if [ -n "${MELIOUS_API_KEY:-}" ]; then
+    key="$MELIOUS_API_KEY"
+  else
+    key=$(melious_key get) || die "no melious key in the keyring, run: pi-melious-key set"
+  fi
+
+  local extra=()
+  [ "$kvm" = true ] && extra+=(--device /dev/kvm)
+  [ "$gpu" = true ] && add_render_nodes extra
+  [ -t 0 ] && extra+=(-t)
+  [ -f "$HOME/.gitconfig" ] && extra+=(-v "$HOME/.gitconfig:$SANDBOX_HOME/.gitconfig:ro")
+
+  prepare_pi_home
+  mount_git_protection
+  MOUNTS+=(-v "$(project_volume):$INNER_STORAGE")
+  add_extra_mounts "${mounts[@]}"
+
+  # the network capabilities are only for the firewall setup, the entrypoint drops them
+  exec podman run --rm -i \
+    "${NESTED_PODMAN[@]}" \
+    --cap-add=NET_ADMIN,NET_RAW,NET_BIND_SERVICE \
+    --device /dev/net/tun \
+    --pids-limit 4096 \
+    --memory 16g \
+    --tmpfs /tmp:rw,noexec,nosuid,size=1g \
+    -v "$PIN_DIR:$PIN_DIR:ro" \
+    -v "$PROJECT:$PROJECT" \
+    -w "$PROJECT" \
+    -e MELIOUS_API_KEY="$key" \
+    -e PI_NO_UPDATE_CHECK=1 \
+    -e PI_SANDBOX=1 \
+    "${extra[@]}" \
+    "${MOUNTS[@]}" \
+    "$IMAGE" "$network" "$domains" "$@"
+}
+
+# only images and volumes of the sandbox, the label keeps those of other projects out
+prune() {
+  local volume project dir
+  remove_old_tags
+  # pi config copies of projects that no longer exist
+  for dir in "$DATA"/pi-*.project; do
+    [ -f "$dir" ] || continue
+    project=$(<"$dir")
+    [ -d "$project" ] && continue
+    log "removing pi config of $project"
+    rm -rf "${dir%.project}" "$dir"
+  done
+  podman image prune -f --filter label=pi-acp-sandbox </dev/null >&2
+  podman image exists "$IMAGE" || return 0
+
+  # a separate podman does not see the inner containers of a running sandbox as running,
+  # so a store in use waits for the next run
+  while read -r volume project; do
+    if [ -n "$(podman ps -q --filter volume="$volume")" ]; then
+      log "skipping $volume, the sandbox of $project is running"
+    elif [ ! -d "$project" ]; then
+      log "removing $volume, $project no longer exists"
+      podman volume rm "$volume" >&2
+    else
+      log "pruning $volume of $project"
+      podman run --rm "${NESTED_PODMAN[@]}" -v "$volume:$INNER_STORAGE" --entrypoint podman \
+        "$IMAGE" system prune -af --volumes </dev/null >&2
+    fi
+  done < <(podman volume ls --filter label=pi-acp-sandbox \
+    --format '{{.Name}} {{index .Labels "pi-acp-sandbox.project"}}')
+}
+
+# the adapter starts pi from the PATH, the pinned one comes first on it
+start_agent() {
+  run_sandbox bash -c \
+    'export PATH="$1/node_modules/.bin:$PATH"; exec node "$1/node_modules/pi-acp/dist/index.js"' _ "$PIN_DIR"
+}
+
+case "${1:-}" in
+  "")
+    [ -f "$AGENT" ] || die "no pinned pi found, run: pi-acp-pin-update latest"
+    start_agent
+    ;;
+  shell)
+    if [ $# -gt 1 ]; then run_sandbox "${@:2}"; else run_sandbox bash; fi
+    ;;
+  build) build_image --no-cache ;;
+  prune) prune ;;
+  # what the weekly timer runs, a running sandbox keeps its image until the next prune
+  maintain) build_image --no-cache && prune ;;
+  *) die "usage: pi-acp-sandbox | shell [command...] | build | prune | maintain" ;;
+esac
