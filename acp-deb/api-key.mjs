@@ -1,9 +1,18 @@
-// melious api key in the os keyring, read or written over d-bus
-// usage: node melious-key.mjs get | set (key on stdin) | clear
+// provider api keys in the os keyring, read or written over d-bus
+// usage: node api-key.mjs <provider> get | set (key on stdin) | clear
 
 import { entry } from "./keyring.mjs";
 
-const key = entry("pi", "melious-api-key");
+const USAGE = "usage: api-key.mjs <provider> get | set | clear";
+const [provider, command] = process.argv.slice(2);
+
+if (!/^[a-z0-9-]+$/.test(provider ?? "")) {
+  console.error(USAGE);
+  process.exit(2);
+}
+
+// the melious entry predates this script, the account name keeps it reachable
+const key = entry("pi", `${provider}-api-key`);
 
 async function readStdin() {
   const chunks = [];
@@ -11,7 +20,7 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf8").trim();
 }
 
-switch (process.argv[2]) {
+switch (command) {
   case "get": {
     const value = await key.get();
     if (!value) process.exit(1);
@@ -31,6 +40,6 @@ switch (process.argv[2]) {
     await key.clear();
     break;
   default:
-    console.error("usage: melious-key.mjs get | set | clear");
+    console.error(USAGE);
     process.exit(2);
 }

@@ -114,16 +114,17 @@ Runs the same pinned pi in a rootless podman container, as one agent server next
 
 ```bash
 sudo apt install pi-acp-sandbox
-pi-melious-key set      # paste the melious key, it goes into the os keyring
+pi-api-key melious set     # paste the melious key, it goes into the os keyring
+pi-api-key anthropic set   # optional, unlocks the anthropic models
 pi-acp-sandbox build     # builds the local image, otherwise the first start in Zed does it
 ```
 
 ### What it does
 
 - **Config:** every start copies an allowlisted part of the host `~/.pi/agent` fresh into the per-project state: `AGENTS.md`, `APPEND_SYSTEM.md`, `settings.json`, `agents`, `extensions`, `skills`, `prompts` and `bin` (`fd` and `rg`, which pi would otherwise try to download past the firewall). Changes apply from the next session on. A copy rather than a read-only mount is needed, since pi locks files next to its config. Credentials, caches, trust decisions and a git history of the config stay on the host. `agent/sessions` is overlaid with the real host session store: sandbox sessions appear there and `pi --continue` and `/resume` find them.
-- **Key:** the launcher reads the melious key from the os keyring (Secret Service over D-Bus, `pi-melious-key` manages it) and passes it into the container as `MELIOUS_API_KEY`; the melious extension reads the env first. The key file is no longer needed, the keyring replaces it.
+- **Keys:** the launcher reads the api keys from the os keyring (Secret Service over D-Bus, `pi-api-key <provider>` manages them) and passes them into the container as `MELIOUS_API_KEY` and `ANTHROPIC_API_KEY`, by name only, so they stay off the podman command line. The melious extension reads the env first. Anthropic is optional, without a key `api.anthropic.com` stays closed. On the host, pi reaches the anthropic key through a command reference in `~/.pi/agent/auth.json`: `{"anthropic": {"type": "api_key", "key": "!pi-api-key anthropic get"}}`.
 - **Gate off:** `PI_SANDBOX=1` in the container tells a permission gate in `~/.pi/agent/extensions` to stand aside, so pi works alone. On the host, `pi-acp-pin` and the terminal run with the gate.
-- **Network:** strict by default, the allowlist plus `api.melious.ai`. Extra domains and per-project settings live in `~/.config/pi-acp-sandbox/settings.json`, same schema as the one of `zed-acp-sandbox` (`network`, `domains`, `projects`, `kvm`, `gpu`, `mounts`).
+- **Network:** strict by default, the allowlist plus `api.melious.ai`, and `api.anthropic.com` with an anthropic key. Extra domains and per-project settings live in `~/.config/pi-acp-sandbox/settings.json`, same schema as the one of `zed-acp-sandbox` (`network`, `domains`, `projects`, `kvm`, `gpu`, `mounts`).
 - **Project:** same rules as yolo there: git repository needed, `.git/hooks` and `.git/config` read-only, a git wrapper refuses `push`, `prune`, `reflog expire` and `gc --prune=now`. Project trust cannot ask in RPC mode, project `.pi` resources are skipped.
 - **Updates:** `pi-acp-sandbox-maintain.timer` rebuilds the image without cache every Monday at 10:00 and prunes, like the one of `zed-acp-sandbox`.
 

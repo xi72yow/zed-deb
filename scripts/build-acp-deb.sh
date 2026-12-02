@@ -79,9 +79,9 @@ build_pi_pin() {
 
   install -D -m 755 "${SOURCE_DIR}/pi-acp-pin" "${pkg_dir}/usr/bin/pi-acp-pin"
   install -D -m 755 "${SOURCE_DIR}/pi-acp-pin-update" "${pkg_dir}/usr/bin/pi-acp-pin-update"
-  install -D -m 755 "${SOURCE_DIR}/pi-melious-key" "${pkg_dir}/usr/bin/pi-melious-key"
+  install -D -m 755 "${SOURCE_DIR}/pi-api-key" "${pkg_dir}/usr/bin/pi-api-key"
   sed -i "s|@NODE_IMAGE@|${NODE_IMAGE}|" "${pkg_dir}/usr/bin/pi-acp-pin-update"
-  install -D -m 644 -t "${pkg_dir}/usr/share/pi-acp-pin" "${SOURCE_DIR}"/{melious-key,keyring,dbus}.mjs
+  install -D -m 644 -t "${pkg_dir}/usr/share/pi-acp-pin" "${SOURCE_DIR}"/{api-key,keyring,dbus}.mjs
   install -m 644 "${SOURCE_DIR}/permission-popup.js" "${pkg_dir}/usr/share/pi-acp-pin/permission-popup.js"
   install -m 644 "${SOURCE_DIR}"/pi-acp-pin-update.{service,timer} "${pkg_dir}/usr/lib/systemd/user/"
   install -m 644 "${SOURCE_DIR}/README.md" "${pkg_dir}/usr/share/doc/pi-acp-pin/README.md"
@@ -133,7 +133,7 @@ build_pi_sandbox() {
     "Pinned pi agent for Zed in a podman sandbox" \
 " Runs the pinned pi and adapter in a rootless podman container with a firewall
  and podman inside, on the host config in ~/.pi. Pi works alone in it, the
- melious key comes from the os keyring."
+ melious and anthropic keys come from the os keyring."
 
   write_timer_scripts "${pkg_dir}" pi-acp-sandbox-maintain.timer
   finish_package "${pkg_dir}" pi-acp-sandbox

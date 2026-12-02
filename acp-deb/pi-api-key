@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+# Reads and writes provider api keys in the os keyring, see acp-deb/README.md
+# Usage: pi-api-key <provider> get | set (key on stdin) | clear
+
+exec node /usr/share/pi-acp-pin/api-key.mjs "$@"

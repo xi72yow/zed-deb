@@ -51,8 +51,11 @@ host_node() {
   echo node
 }
 
-melious_key() {
-  "$(host_node)" "$PIN_SHARE/melious-key.mjs" "$@"
+# env first, then the os keyring
+api_key() {
+  local var="$1" provider="$2"
+  [ -n "${!var:-}" ] && { printf '%s' "${!var}"; return; }
+  "$(host_node)" "$PIN_SHARE/api-key.mjs" "$provider" get
 }
 
 check_project() {
@@ -173,7 +176,7 @@ remove_old_tags() {
 }
 
 run_sandbox() {
-  local settings network domains kvm gpu mounts key
+  local settings network domains kvm gpu mounts
   check_project
   podman image exists "$IMAGE" || build_image
 
@@ -181,16 +184,20 @@ run_sandbox() {
   # substitution drops an empty last line, so read hits eof without mounts
   settings=$(read_settings)
   { read -r network; read -r domains; read -r kvm; read -r gpu; IFS=$'\t' read -r -a mounts || mounts=(); } <<<"$settings"
-  domains="api.melious.ai${domains:+,$domains}"
+
+  # podman takes the values from the env, so the keys stay off the command line
+  local extra=(-e MELIOUS_API_KEY) api=api.melious.ai
+  MELIOUS_API_KEY=$(api_key MELIOUS_API_KEY melious) || die "no melious key in the keyring, run: pi-api-key melious set"
+  export MELIOUS_API_KEY
+  # anthropic is optional and opens its api only with a key
+  if ANTHROPIC_API_KEY=$(api_key ANTHROPIC_API_KEY anthropic 2>/dev/null); then
+    export ANTHROPIC_API_KEY
+    extra+=(-e ANTHROPIC_API_KEY)
+    api+=,api.anthropic.com
+  fi
+  domains="$api${domains:+,$domains}"
   log "$PROJECT, network $network, extra domains $domains"
 
-  if [ -n "${MELIOUS_API_KEY:-}" ]; then
-    key="$MELIOUS_API_KEY"
-  else
-    key=$(melious_key get) || die "no melious key in the keyring, run: pi-melious-key set"
-  fi
-
-  local extra=()
   [ "$kvm" = true ] && extra+=(--device /dev/kvm)
   [ "$gpu" = true ] && add_render_nodes extra
   [ -t 0 ] && extra+=(-t)
@@ -212,7 +219,6 @@ run_sandbox() {
     -v "$PIN_DIR:$PIN_DIR:ro" \
     -v "$PROJECT:$PROJECT" \
     -w "$PROJECT" \
-    -e MELIOUS_API_KEY="$key" \
     -e PI_NO_UPDATE_CHECK=1 \
     -e PI_SANDBOX=1 \
     "${extra[@]}" \
