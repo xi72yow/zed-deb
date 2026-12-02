@@ -125,25 +125,32 @@ mount_git_protection() {
   )
 }
 
-# the pi config follows the host dynamically: every start copies ~/.pi fresh, so
-# extensions, settings and skills apply from the next session on. pi needs to write lock
-# files next to its config, a read-only ~/.pi crashes it. the copy is writable, the key
-# file is stripped from it, the key comes from the keyring instead. the deeper session
-# mount reaches the host session store, pi --continue and /resume find sandbox sessions
-# there.
+# what the sandbox gets of ~/.pi/agent: instructions, settings, agents and extensions, and
+# the fd and rg that pi would otherwise download past the firewall. credentials, caches,
+# trust decisions and the git history of the config stay on the host
+PI_CONFIG=(AGENTS.md APPEND_SYSTEM.md settings.json agents extensions skills prompts bin)
+
+# the pi config follows the host dynamically: every start copies the allowlisted part of
+# ~/.pi/agent fresh, so changes apply from the next session on. pi needs to write lock
+# files next to its config, a read-only mount crashes it. the deeper session mount
+# reaches the host session store, pi --continue and /resume find sandbox sessions there.
 prepare_pi_home() {
   # per project: concurrent sandboxes of different projects would clobber one copy.
   # flock serializes concurrent starts of the same project
-  local hash copy
+  local hash copy entry present=()
   hash=$(printf '%s' "$PROJECT" | sha256sum | cut -c1-12)
   copy="$DATA/pi-$hash"
   mkdir -p "$DATA"
   exec 9>"$DATA/lock-$hash"
   flock 9
   rm -rf "$copy"
-  mkdir -p "$copy"
-  (cd "$PI_HOME" && tar -cf - --exclude='./agent/sessions' .) | tar -xf - -C "$copy"
-  rm -f "$copy/agent/melious.key"
+  mkdir -p "$copy/agent"
+  for entry in "${PI_CONFIG[@]}"; do
+    [ -e "$PI_HOME/agent/$entry" ] && present+=("$entry")
+  done
+  if [ ${#present[@]} -gt 0 ]; then
+    tar -cf - -C "$PI_HOME/agent" "${present[@]}" | tar -xf - -C "$copy/agent"
+  fi
   printf '%s\n' "$PROJECT" >"$DATA/pi-$hash.project"
   mkdir -p "$copy/agent/sessions" "$PI_SESSIONS"
   MOUNTS+=(
