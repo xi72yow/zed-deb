@@ -77,7 +77,7 @@ Differences to `zed-acp-pin`:
 - The adapter only mediates between Zed and pi and starts it from the `PATH`; the launcher puts the pinned pi first on it, so Zed runs adapter and pi as one pinned pair. A native pi for the terminal is untouched by this and keeps updating itself. To run it on the pin as well, replace it with a wrapper that starts the pinned copy.
 - `PI_NO_UPDATE_CHECK=1` keeps the pinned pi from updating itself past the pin.
 - The smoke test of an installed release only checks that both bundles load and the argument path runs, there is no Claude-style permission presentation to verify.
-- No permission window and no proxy, so `gjs` and `gir1.2-gtk-3.0` are not needed, only `gdbus` for the notifications.
+- No proxy. Permissions are handled by a gate extension in `~/.pi/agent/extensions`, not by the package. The launcher passes the permission window in `PI_PERMISSION_POPUP`, and the gate opens it in rpc mode with the full command or diff and the latest thinking. Closing the window without an answer, or a missing `gjs`, falls back to the card of Zed, and aborting the turn closes the window. The window needs `gjs` and `gir1.2-gtk-3.0`, which are recommended rather than required for this reason.
 
 ### Setup
 

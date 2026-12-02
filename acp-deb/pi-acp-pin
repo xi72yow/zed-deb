@@ -23,6 +23,8 @@ done
 export PATH="$BIN:$PATH"
 # pi has its own updater, which would bypass the pin for the copy the adapter starts
 export PI_NO_UPDATE_CHECK=1
+# the permission gate in ~/.pi opens this window instead of the card of zed
+export PI_PERMISSION_POPUP=/usr/share/pi-acp-pin/permission-popup.js
 # melious key from the os keyring, the extension reads it from the env first
 if [ -z "${MELIOUS_API_KEY:-}" ] && command -v pi-melious-key >/dev/null 2>&1; then
   MELIOUS_API_KEY="$(pi-melious-key get 2>/dev/null)" && export MELIOUS_API_KEY || true

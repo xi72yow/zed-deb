@@ -82,6 +82,7 @@ build_pi_pin() {
   install -D -m 755 "${SOURCE_DIR}/pi-melious-key" "${pkg_dir}/usr/bin/pi-melious-key"
   sed -i "s|@NODE_IMAGE@|${NODE_IMAGE}|" "${pkg_dir}/usr/bin/pi-acp-pin-update"
   install -D -m 644 -t "${pkg_dir}/usr/share/pi-acp-pin" "${SOURCE_DIR}"/{melious-key,keyring,dbus}.mjs
+  install -m 644 "${SOURCE_DIR}/permission-popup.js" "${pkg_dir}/usr/share/pi-acp-pin/permission-popup.js"
   install -m 644 "${SOURCE_DIR}"/pi-acp-pin-update.{service,timer} "${pkg_dir}/usr/lib/systemd/user/"
   install -m 644 "${SOURCE_DIR}/README.md" "${pkg_dir}/usr/share/doc/pi-acp-pin/README.md"
 
@@ -89,7 +90,8 @@ build_pi_pin() {
     "podman, libglib2.0-bin, nodejs-26 | nodejs-24 | nodejs-22 | nodejs (>= 22)" \
     "Pinned, delayed updates for the pi ACP adapter and pi in Zed" \
 " Installs the pi ACP adapter and pi from npm per user and updates both
- daily, only to releases older than seven days. Ships no agent code itself."
+ daily, only to releases older than seven days. Ships no agent code itself." \
+    "zed, gjs, gir1.2-gtk-3.0"
 
   write_timer_scripts "${pkg_dir}" pi-acp-pin-update.timer
   finish_package "${pkg_dir}" pi-acp-pin
